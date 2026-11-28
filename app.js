@@ -22,6 +22,12 @@ const RARITIES = [
   { id: 'other', label: 'Other', color: '#ff6b91' },
 ];
 const COVERS = ['night', 'pitch', 'violet', 'chalk', 'gold'];
+const AVATAR_OPTIONS = [
+  { id: 'world-cup', label: 'World Cup', src: 'ball.png' },
+  { id: 'champions-league', label: 'Champions League', src: 'avatar-champions-league.png' },
+  { id: 'laliga', label: 'LaLiga', src: 'avatar-laliga.png' },
+  { id: 'euro-2024', label: 'Euro 2024', src: 'avatar-euro-2024.png' },
+];
 const rarityLabel = id => (RARITIES.find(r => r.id === id) || RARITIES[0]).label;
 
 const S = {
@@ -128,7 +134,7 @@ async function boot() {
 }
 
 async function loadUser(u) {
-  S.user = { id: u.id, email: u.email, name: u.user_metadata?.name || u.email, createdAt: Date.parse(u.created_at) || Date.now() };
+  S.user = { id: u.id, email: u.email, name: u.user_metadata?.name || u.email, avatar: u.user_metadata?.avatar || '', createdAt: Date.parse(u.created_at) || Date.now() };
   S.binders = (await DB.byUser('binders')).sort((a, b) => a.createdAt - b.createdAt);
   S.cards = await DB.byUser('cards');
   if (!S.binders.length && !S.cards.length) {
@@ -203,13 +209,19 @@ $('#authForm').addEventListener('submit', async e => {
 function showApp(welcome) {
   $('#auth').hidden = true;
   $('#app').hidden = false;
-  $('#topAvatar').textContent = (S.user.name || S.user.email)[0].toUpperCase();
+  renderTopAvatar();
   S.tab = null;
   setTab('library');
   if (S.migratedLegacy) {
     const count = S.migratedLegacy; S.migratedLegacy = 0;
     toast(`Imported ${count} card${count === 1 ? '' : 's'} from this device`);
   } else if (welcome) toast(`Welcome, ${S.user.name.split(' ')[0]}!`);
+}
+
+function renderTopAvatar() {
+  const button = $('#topAvatar');
+  const option = AVATAR_OPTIONS.find(item => item.src === S.user?.avatar);
+  button.innerHTML = option ? `<img src="${option.src}" alt="">` : esc((S.user?.name || S.user?.email || 'A')[0].toUpperCase());
 }
 
 /* ================= Tabs ================= */
@@ -1007,6 +1019,7 @@ let friendsRenderId = 0;
 function renderAccount() {
   const v = $('#view-account');
   const u = S.user;
+  const savedAvatar = AVATAR_OPTIONS.some(option => option.src === u.avatar) ? u.avatar : '';
   const cards = S.cards;
   const day = 86400000;
   const days = Math.max(1, Math.floor((Date.now() - u.createdAt) / day) + 1);
@@ -1019,8 +1032,10 @@ function renderAccount() {
   v.innerHTML = `<div class="view-inner">
     <div class="profile">
       <div class="profile-row">
-        <div class="big-avatar">${esc((u.name || u.email)[0].toUpperCase())}</div>
-        <div><h2>${esc(u.name)}</h2><p class="email">${esc(u.email)}</p></div>
+        <button class="big-avatar" data-action="choose-avatar" aria-label="Choose avatar" title="Choose avatar">
+          ${savedAvatar ? `<img src="${esc(savedAvatar)}" alt="">` : esc((u.name || u.email)[0].toUpperCase())}
+        </button>
+        <div><h2>${esc(u.name)}</h2><p class="email">${esc(u.email)}</p><button class="avatar-change" data-action="choose-avatar">Change avatar</button></div>
       </div>
       <span class="since"><i class="live"></i> Collector since ${fmtDate(u.createdAt)}</span>
     </div>
@@ -1054,6 +1069,29 @@ function renderAccount() {
   countUp(v);
   loadFriends(v, ++friendsRenderId);
 }
+
+actions['choose-avatar'] = () => {
+  const body = openSheet(`<h3>Choose your avatar</h3><p class="sub">Pick one of these footballs. No personal photo is used.</p>
+    <div class="avatar-options">${AVATAR_OPTIONS.map(option => `
+      <button class="avatar-option ${S.user.avatar === option.src ? 'selected' : ''}" data-avatar="${esc(option.src)}" aria-pressed="${S.user.avatar === option.src}">
+        <img src="${esc(option.src)}" alt=""><span>${esc(option.label)}</span>
+      </button>`).join('')}</div>`);
+  $$('.avatar-option', body).forEach(button => button.addEventListener('click', async () => {
+    if (button.dataset.avatar === S.user.avatar) { closeSheet(); return; }
+    $$('.avatar-option', body).forEach(option => { option.disabled = true; });
+    try {
+      await CartyCloud.setAvatar(button.dataset.avatar);
+      S.user.avatar = button.dataset.avatar;
+      renderTopAvatar();
+      closeSheet();
+      renderAccount();
+      toast('Avatar updated');
+    } catch (error) {
+      $$('.avatar-option', body).forEach(option => { option.disabled = false; });
+      toast(error.message || 'Could not update avatar');
+    }
+  }));
+};
 
 async function loadFriends(view, renderId) {
   const list = $('#friendList', view);

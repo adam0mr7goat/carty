@@ -99,6 +99,11 @@ const CartyCloud = (() => {
       if (error) throw error;
       return data;
     },
+    async setAvatar(src) {
+      const { data, error } = await client.auth.updateUser({ data: { avatar: src } });
+      if (error) throw error;
+      return data.user;
+    },
     signOut: () => client.auth.signOut(),
   };
 })();

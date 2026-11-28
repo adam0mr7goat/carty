@@ -11,11 +11,16 @@ const fmtDate = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric',
 const SESSION_KEY = 'carty.session';
 const SLOTS = 9;
 const RARITIES = [
-  { id: 'base', label: 'Base', color: '#cfd8d3' },
+  { id: 'base', label: 'Normal', color: '#cfd8d3' },
+  { id: 'common', label: 'Common', color: '#b7c5bd' },
   { id: 'rare', label: 'Rare', color: '#3cc46a' },
+  { id: 'uncommon', label: 'Uncommon', color: '#65b7ff' },
+  { id: 'super', label: 'Super Rare', color: '#9670ff' },
   { id: 'holo', label: 'Holo', color: '#5ee7ff' },
   { id: 'gold', label: 'Gold', color: '#f4c542' },
+  { id: 'legend', label: 'Legend', color: '#ff8c42' },
   { id: 'one', label: '1 of 1', color: '#a98bff' },
+  { id: 'other', label: 'Other', color: '#ff6b91' },
 ];
 const COVERS = ['night', 'pitch', 'violet', 'chalk', 'gold'];
 const rarityLabel = id => (RARITIES.find(r => r.id === id) || RARITIES[0]).label;
@@ -48,13 +53,15 @@ async function hashPassword(email, password) {
 }
 
 const binder = id => S.binders.find(b => b.id === (id ?? S.binderId));
-const cardsIn = id => S.cards.filter(c => c.binderId === id);
+const cardInBinder = (c, id) => (c.binderIds || [c.binderId]).includes(id);
+const slotInBinder = (c, id) => c.binderSlots?.[id] ?? c.slot ?? 0;
+const cardsIn = id => S.cards.filter(c => cardInBinder(c, id));
 function innerPages(b) {
-  const max = cardsIn(b.id).reduce((m, c) => Math.max(m, c.slot), -1);
+  const max = cardsIn(b.id).reduce((m, c) => Math.max(m, slotInBinder(c, b.id)), -1);
   return Math.max(2, Math.floor(max / SLOTS) + 2); // always a spare empty page at the end
 }
 function firstEmptySlot(binderId) {
-  const used = new Set(cardsIn(binderId).map(c => c.slot));
+  const used = new Set(cardsIn(binderId).map(c => slotInBinder(c, binderId)));
   let i = 0; while (used.has(i)) i++; return i;
 }
 async function saveCard(c) { await DB.put('cards', c); const i = S.cards.findIndex(x => x.id === c.id); i >= 0 ? (S.cards[i] = c) : S.cards.push(c); }
@@ -270,7 +277,7 @@ function renderLibBody() {
       ? `<h3 class="section-title">${hits.length} result${hits.length === 1 ? '' : 's'}</h3><div class="results">${hits.map((c, i) => `
           <button class="result-item" style="--i:${i}" data-action="open-card" data-id="${c.id}">
             <div class="thumb"><img src="${c.image}" alt="" loading="lazy"></div>
-            <b>${esc(c.name)}</b><small>${esc(c.team || binder(c.binderId)?.name || '')}</small>
+            <b>${esc(c.name)}</b><small>${esc(c.team || (c.binderIds || [c.binderId]).map(id => binder(id)?.name).filter(Boolean).join(', ') || '')}</small>
           </button>`).join('')}</div>`
       : `<div class="empty-state">${ball()}<p>No cards match “${esc(S.search)}”.</p></div>`;
     return;
@@ -369,7 +376,7 @@ function makeLeaf(i) {
 
 function pageHTML(b, i) {
   const start = (i - 1) * SLOTS;
-  const bySlot = new Map(cardsIn(b.id).map(c => [c.slot, c]));
+  const bySlot = new Map(cardsIn(b.id).map(c => [slotInBinder(c, b.id), c]));
   let html = '';
   for (let s = start; s < start + SLOTS; s++) {
     const c = bySlot.get(s);
@@ -488,9 +495,9 @@ actions['pocket'] = async el => {
     if (sel === id) { S.arrange.selected = null; refreshCurrentLeaf(); updateBookUI(); return; }
     const moving = S.cards.find(c => c.id === sel);
     const other = id ? S.cards.find(c => c.id === id) : null;
-    const from = moving.slot;
-    moving.slot = slot; await saveCard(moving);
-    if (other) { other.slot = from; await saveCard(other); }
+    const from = slotInBinder(moving, S.binderId);
+    moving.binderSlots ||= {}; moving.binderSlots[S.binderId] = slot; await saveCard(moving);
+    if (other) { other.binderSlots ||= {}; other.binderSlots[S.binderId] = from; await saveCard(other); }
     S.arrange.selected = null; S.highlight = moving.id;
     refreshCurrentLeaf(); updateBookUI();
     setTimeout(() => { S.highlight = null; }, 1500);
@@ -512,7 +519,7 @@ actions['pocket'] = async el => {
 
 actions['binder-menu'] = () => {
   const b = binder();
-  const n = cardsIn(b.id).length;
+    const n = cardsIn(b.id).length;
   const body = openSheet(`<h3>Binder settings</h3><p class="sub">${n} card${n === 1 ? '' : 's'} · created ${fmtDate(b.createdAt)}</p>
     ${binderFormHTML(b)}
     <div class="sheet-actions"><button class="btn primary wide" id="saveBinder">Save changes</button>
@@ -525,11 +532,16 @@ actions['binder-menu'] = () => {
   });
   $('#delBinder', body).addEventListener('click', async () => {
     if (S.binders.length === 1) { toast('You need at least one binder'); return; }
-    const ok = await confirmSheet({ title: `Delete “${b.name}”?`, text: n ? `This also deletes the ${n} card${n === 1 ? '' : 's'} inside it. This can’t be undone.` : 'This can’t be undone.', ok: 'Delete', danger: true });
+    const ok = await confirmSheet({ title: `Delete “${b.name}”?`, text: n ? `Cards in other collections will stay there. Cards only in this collection will be deleted. This can’t be undone.` : 'This can’t be undone.', ok: 'Delete', danger: true });
     if (!ok) return;
-    for (const c of cardsIn(b.id)) await DB.del('cards', c.id);
     await DB.del('binders', b.id);
-    S.cards = S.cards.filter(c => c.binderId !== b.id);
+    for (const c of [...S.cards]) {
+      if (!cardInBinder(c, b.id)) continue;
+      c.binderIds = (c.binderIds || [c.binderId]).filter(id => id !== b.id);
+      if (c.binderSlots) delete c.binderSlots[b.id];
+      if (!c.binderIds.length) { await DB.del('cards', c.id); S.cards = S.cards.filter(x => x.id !== c.id); }
+      else { c.binderId = c.binderIds[0]; c.slot = slotInBinder(c, c.binderId); await saveCard(c); }
+    }
     S.binders = S.binders.filter(x => x.id !== b.id);
     S.binderId = null; renderLibrary(); toast('Binder deleted');
   });
@@ -538,7 +550,9 @@ actions['binder-menu'] = () => {
 /* ---------------- Card detail ---------------- */
 function openCard(id) {
   const c = S.cards.find(x => x.id === id); if (!c) return;
-  const b = binder(c.binderId);
+  const cardBinders = (c.binderIds || [c.binderId]).map(id => binder(id)).filter(Boolean);
+  const b = cardBinders[0];
+  const activeBinderId = S.binderId && cardInBinder(c, S.binderId) ? S.binderId : b?.id;
   const body = openSheet(`
     <div class="card-stage" id="cardStage"><div class="card3d r-${c.rarity || 'base'} ${c.landscape ? 'landscape' : ''}" id="card3d"><img src="${c.image}" alt=""><div class="holo"></div><div class="glare"></div></div></div>
     <div class="detail-head"><h3>${esc(c.name)}</h3><p>${esc([c.team, c.season].filter(Boolean).join(' · ') || 'No team added')}</p></div>
@@ -546,7 +560,7 @@ function openCard(id) {
       <span class="tag rar">${rarityLabel(c.rarity)}</span>
       ${c.set ? `<span class="tag">${esc(c.set)}</span>` : ''}
       ${c.number ? `<span class="tag">#${esc(c.number)}</span>` : ''}
-      <span class="tag">${esc(b?.name || '')} · p${Math.floor(c.slot / SLOTS) + 1}</span>
+      <span class="tag">${cardBinders.map(x => esc(x.name)).join(', ')}</span>
       <span class="tag">Added ${fmtDate(c.createdAt)}</span>
     </div>
     ${c.notes ? `<div class="notes">${esc(c.notes)}</div>` : ''}
@@ -559,7 +573,7 @@ function openCard(id) {
   $('#cEdit', body).addEventListener('click', () => editCard(c));
   $('#cGo', body).addEventListener('click', () => {
     closeSheet();
-    S.search = ''; S.binderId = c.binderId; S.page = Math.floor(c.slot / SLOTS) + 1; S.highlight = c.id; S.arrange = null;
+    S.search = ''; S.binderId = activeBinderId; S.page = Math.floor(slotInBinder(c, activeBinderId) / SLOTS) + 1; S.highlight = c.id; S.arrange = null;
     setTab('library'); renderLibrary();
   });
   $('#cDel', body).addEventListener('click', async () => {
@@ -607,7 +621,7 @@ function cardFormHTML(c = {}, binderId) {
   const teams = [...new Set(S.cards.map(x => x.team).filter(Boolean))];
   const sets = [...new Set(S.cards.map(x => x.set).filter(Boolean))];
   const rar = c.rarity || 'base';
-  const bid = c.binderId || binderId || S.binders[0]?.id;
+  const bids = c.binderIds || (c.binderId ? [c.binderId] : binderId ? [binderId] : [S.binders[0]?.id]);
   return `
     <div class="field"><input name="name" maxlength="60" placeholder=" " value="${esc(c.name)}" autocomplete="off"><label>Player name</label></div>
     <div class="field-row">
@@ -622,7 +636,8 @@ function cardFormHTML(c = {}, binderId) {
     <datalist id="dlSets">${sets.map(t => `<option value="${esc(t)}">`).join('')}</datalist>
     <p class="chip-label">Rarity</p>
     <div class="chip-group" data-name="rarity">${RARITIES.map(r => `<button type="button" class="chip ${r.id === rar ? 'on' : ''}" data-v="${r.id}"><span class="dot" style="background:${r.color}"></span>${r.label}</button>`).join('')}</div>
-    <div class="field select"><select name="binderId">${S.binders.map(b => `<option value="${b.id}" ${b.id === bid ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select><label>Binder</label></div>
+    <p class="chip-label">Add to collections</p>
+    <div class="collection-checks">${S.binders.map(b => `<label><input type="checkbox" name="binderIds" value="${b.id}" ${bids.includes(b.id) ? 'checked' : ''}><span>${esc(b.name)}</span></label>`).join('')}</div>
     <div class="field"><textarea name="notes" maxlength="400" placeholder=" ">${esc(c.notes)}</textarea><label>Notes (optional)</label></div>`;
 }
 function wireChips(root) {
@@ -632,7 +647,7 @@ function wireChips(root) {
 }
 function readCardForm(root) {
   const v = n => $(`[name=${n}]`, root).value.trim();
-  return { name: v('name'), team: v('team'), season: v('season'), set: v('set'), number: v('number'), notes: v('notes'), binderId: v('binderId'), rarity: $('.chip-group .chip.on', root)?.dataset.v || 'base' };
+  return { name: v('name'), team: v('team'), season: v('season'), set: v('set'), number: v('number'), notes: v('notes'), binderIds: $$('[name=binderIds]:checked', root).map(x => x.value), rarity: $('.chip-group .chip.on', root)?.dataset.v || 'base' };
 }
 
 function editCard(c) {
@@ -644,9 +659,13 @@ function editCard(c) {
     e.preventDefault();
     const d = readCardForm(body);
     if (!d.name) { $('#editErr', body).textContent = 'Add the player name.'; return; }
-    const moved = d.binderId !== c.binderId;
+    if (!d.binderIds.length) { $('#editErr', body).textContent = 'Choose at least one collection.'; return; }
+    const oldIds = c.binderIds || [c.binderId];
+    const oldSlots = c.binderSlots || { [c.binderId]: c.slot };
+    const nextSlots = {};
+    for (const id of d.binderIds) nextSlots[id] = oldIds.includes(id) ? (oldSlots[id] ?? c.slot) : firstEmptySlot(id);
     Object.assign(c, d);
-    if (moved) c.slot = firstEmptySlot(d.binderId);
+    c.binderSlots = nextSlots; c.binderId = d.binderIds[0]; c.slot = nextSlots[c.binderId];
     await saveCard(c);
     closeSheet(); rerenderCurrent(); toast('Card saved');
   });
@@ -953,18 +972,18 @@ function renderDetails(v) {
     e.preventDefault();
     const d = readCardForm(form);
     if (!d.name) { $('#scanErr').textContent = 'Add the player name.'; $('[name=name]', form).focus(); return; }
-    let slot;
-    if (t && t.binderId === d.binderId && !cardsIn(d.binderId).some(c => c.slot === t.slot)) slot = t.slot;
-    else slot = firstEmptySlot(d.binderId);
-    const card = { id: uid(), userId: S.user.email, ...d, slot, image: S.scan.result, landscape: !!S.scan.landscape, createdAt: Date.now() };
+    if (!d.binderIds.length) { $('#scanErr').textContent = 'Choose at least one collection.'; return; }
+    const binderSlots = {};
+    for (const id of d.binderIds) binderSlots[id] = t && t.binderId === id && !cardsIn(id).some(c => slotInBinder(c, id) === t.slot) ? t.slot : firstEmptySlot(id);
+    const card = { id: uid(), userId: S.user.email, ...d, binderId: d.binderIds[0], binderSlots, slot: binderSlots[d.binderIds[0]], image: S.scan.result, landscape: !!S.scan.landscape, createdAt: Date.now() };
     await saveCard(card);
     flyToLibrary($('#resultImg'), card.image);
     S.scanTarget = null;
     resetScan();
-    const b = binder(d.binderId);
+    const b = binder(card.binderId), slot = card.slot;
     toast(`${card.name} added to ${b.name} · page ${Math.floor(slot / SLOTS) + 1}`);
     setTimeout(() => {
-      S.binderId = d.binderId; S.page = Math.floor(slot / SLOTS) + 1; S.highlight = card.id; S.arrange = null; S.search = '';
+      S.binderId = card.binderId; S.page = Math.floor(slot / SLOTS) + 1; S.highlight = card.id; S.arrange = null; S.search = '';
       setTab('library');
     }, 700);
   });

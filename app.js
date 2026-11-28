@@ -1032,7 +1032,7 @@ function renderAccount() {
   v.innerHTML = `<div class="view-inner">
     <div class="profile">
       <div class="profile-row">
-        <button class="big-avatar" data-action="choose-avatar" aria-label="Choose avatar" title="Choose avatar">
+        <button class="big-avatar" data-action="choose-avatar" aria-label="Change avatar" title="Change avatar">
           ${savedAvatar ? `<img src="${esc(savedAvatar)}" alt="">` : esc((u.name || u.email)[0].toUpperCase())}
         </button>
         <div><h2>${esc(u.name)}</h2><p class="email">${esc(u.email)}</p><button class="avatar-change" data-action="choose-avatar">Change avatar</button></div>

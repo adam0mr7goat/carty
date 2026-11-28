@@ -21,7 +21,7 @@ A lot of people who collect football cards want a simple way to carry their coll
 - Lets you search your whole collection
 - Shows your stats: how many cards, binders and teams you have, and how long you've been collecting
 - Lets you connect with friends by account email and see their card total after they accept
-- Lets you choose one of four football avatars for your profile, synced with your account
+- Lets you choose one of four football player illustrations for your profile, synced with your account
 - Can back up your collection to a file and restore it
 
 ## Using it on your phone

@@ -23,10 +23,10 @@ const RARITIES = [
 ];
 const COVERS = ['night', 'pitch', 'violet', 'chalk', 'gold'];
 const AVATAR_OPTIONS = [
-  { id: 'world-cup', label: 'World Cup', src: 'ball.png' },
-  { id: 'champions-league', label: 'Champions League', src: 'avatar-champions-league.png' },
-  { id: 'laliga', label: 'LaLiga', src: 'avatar-laliga.png' },
-  { id: 'euro-2024', label: 'Euro 2024', src: 'avatar-euro-2024.png' },
+  { id: 'ronaldo', label: 'Cristiano Ronaldo', src: 'avatar-ronaldo.png' },
+  { id: 'messi', label: 'Lionel Messi', src: 'avatar-messi.png' },
+  { id: 'mbappe', label: 'Kylian Mbappé', src: 'avatar-mbappe.png' },
+  { id: 'neymar', label: 'Neymar Jr.', src: 'avatar-neymar.png' },
 ];
 const rarityLabel = id => (RARITIES.find(r => r.id === id) || RARITIES[0]).label;
 
@@ -1071,7 +1071,7 @@ function renderAccount() {
 }
 
 actions['choose-avatar'] = () => {
-  const body = openSheet(`<h3>Choose your avatar</h3><p class="sub">Pick one of these footballs. No personal photo is used.</p>
+  const body = openSheet(`<h3>Choose your avatar</h3><p class="sub">Choose one of these football illustrations. No personal photo is used.</p>
     <div class="avatar-options">${AVATAR_OPTIONS.map(option => `
       <button class="avatar-option ${S.user.avatar === option.src ? 'selected' : ''}" data-avatar="${esc(option.src)}" aria-pressed="${S.user.avatar === option.src}">
         <img src="${esc(option.src)}" alt=""><span>${esc(option.label)}</span>

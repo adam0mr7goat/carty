@@ -9,9 +9,9 @@ const CartyCloud = (() => {
   });
   const table = name => name === 'binders' ? 'carty_binders' : name === 'cards' ? 'carty_cards' : null;
   async function currentUser() {
-    const { data, error } = await client.auth.getUser();
+    const { data, error } = await client.auth.getSession();
     if (error) throw error;
-    return data.user;
+    return data.session?.user || null;
   }
   async function put(name, value) {
     const user = await currentUser();

@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#050907">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Carty">
+<title>Carty · Card Binder</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,500..900&family=Inter+Tight:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- Night stadium background -->
+<div class="stadium" aria-hidden="true">
+  <div class="sky"></div>
+  <canvas id="standsCv"></canvas>
+  <div class="turf-wrap"><div class="turf"><i class="mark halfway"></i><i class="mark circle"></i></div><div class="turf-shade"></div></div>
+  <canvas id="fxCv"></canvas>
+  <div class="grain"></div>
+  <div class="vignette"></div>
+</div>
+
+<!-- Icon + ball sprite -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <radialGradient id="ballShade" cx="34%" cy="28%" r="80%">
+      <stop offset="0" stop-color="#ffffff"/><stop offset=".62" stop-color="#eef1f5"/><stop offset="1" stop-color="#aeb6c4"/>
+    </radialGradient>
+    <radialGradient id="ballDepth" cx="34%" cy="28%" r="78%">
+      <stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#0b1a10" stop-opacity=".38"/>
+    </radialGradient>
+    <clipPath id="ballClip"><circle cx="50" cy="50" r="47"/></clipPath>
+  </defs>
+  <symbol id="ball" viewBox="0 0 100 100">
+    <circle cx="50" cy="50" r="47" fill="url(#ballShade)"/>
+    <g clip-path="url(#ballClip)" stroke="#fff" stroke-width="2.2" stroke-linejoin="round">
+      <path d="M6 34 C24 12 56 8 80 22 C66 30 54 42 47 60 C33 52 18 44 6 34Z" fill="#7a3ff0"/>
+      <path d="M47 60 C54 42 66 30 80 22 C96 36 101 60 92 80 C77 75 61 68 47 60Z" fill="#16a34a"/>
+      <path d="M47 60 C61 68 77 75 92 80 C78 99 38 104 18 88 C28 78 37 69 47 60Z" fill="#0f2a1c"/>
+      <path d="M6 34 C18 44 33 52 47 60 C37 69 28 78 18 88 C4 74 0 52 6 34Z" fill="#c9b6ff"/>
+      <path d="M22 30 C34 26 44 30 50 38" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="1.4"/>
+    </g>
+    <circle cx="50" cy="50" r="47" fill="url(#ballDepth)"/>
+    <ellipse cx="34" cy="24" rx="15" ry="8" fill="#fff" opacity=".55" transform="rotate(-24 34 24)"/>
+  </symbol>
+  <symbol id="logo" viewBox="0 0 32 32">
+    <defs><linearGradient id="lgEdge" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b9a2ff"/><stop offset="1" stop-color="#46d47a"/></linearGradient>
+    <linearGradient id="lgFace" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b221e"/><stop offset="1" stop-color="#070a08"/></linearGradient></defs>
+    <rect x="10.5" y="3.5" width="15" height="21" rx="2.6" fill="none" stroke="url(#lgEdge)" stroke-width="1.6" transform="rotate(12 18 14)"/>
+    <rect x="6" y="6.5" width="15" height="21" rx="2.6" fill="url(#lgFace)" stroke="#f4f4f4" stroke-width="1.6"/>
+    <path d="M16.6 13.4a3.6 3.6 0 1 0 0 5.2" fill="none" stroke="#f4f4f4" stroke-width="1.8" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5zM4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 7.5h7M9 11h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-scan" viewBox="0 0 24 24"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><rect x="8" y="6.5" width="8" height="11" rx="1.6" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 21c1.2-4 4.3-6 8-6s6.8 2 8 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.9" fill="currentColor"/><circle cx="12" cy="12" r="1.9" fill="currentColor"/><circle cx="19" cy="12" r="1.9" fill="currentColor"/></symbol>
+  <symbol id="i-move" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="10" r="1.8" fill="currentColor"/><path d="M4 18l5-5 4 4 3-3 4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-rotl" viewBox="0 0 24 24"><path d="M4 4v6h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.5 14a7 7 0 1 0 1.7-7.2L4 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-rotr" viewBox="0 0 24 24"><path d="M20 4v6h-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M18.5 14a7 7 0 1 1-1.7-7.2L20 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-crop" viewBox="0 0 24 24"><path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 8l-4 4 4 4M6 12h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<!-- Splash -->
+<section id="splash">
+  <div class="splash-center">
+    <div class="splash-halo"></div>
+    <div class="splash-icon"><img src="logo.jpg" alt="Carty"><span class="glare"></span></div>
+    <p class="splash-sub">The football card collection</p>
+  </div>
+  <p class="made-by">Made by <b>Adão</b></p>
+</section>
+
+<!-- Auth -->
+<section id="auth" hidden>
+  <div class="auth-card">
+    <div class="auth-brand"><img class="app-icon" src="logo.jpg" alt=""><span>CARTY</span></div>
+    <h2 id="authTitle">Welcome back</h2>
+    <p class="muted" id="authSub">Your whole collection, in your pocket.</p>
+    <div class="seg" role="tablist">
+      <span class="seg-pill"></span>
+      <button type="button" data-mode="signin" class="on">Sign in</button>
+      <button type="button" data-mode="signup">Create account</button>
+    </div>
+    <form id="authForm" novalidate>
+      <div class="field name-field"><input name="name" placeholder=" " autocomplete="name"><label>Your name</label></div>
+      <div class="field"><input name="email" type="email" placeholder=" " autocomplete="email" autocapitalize="off"><label>Email</label></div>
+      <div class="field"><input name="password" type="password" placeholder=" " autocomplete="current-password"><label>Password</label></div>
+      <p class="form-error" id="authError" role="alert"></p>
+      <button class="btn primary wide" type="submit" id="authSubmit">Sign in</button>
+    </form>
+    <p class="auth-note">Each account keeps its own binders on this device.</p>
+  </div>
+  <p class="made-by">Made by <b>Adão</b></p>
+</section>
+
+<!-- App -->
+<main id="app" hidden>
+  <header class="topbar">
+    <button class="brand" data-action="go-library" aria-label="Library">
+      <img class="app-icon" src="logo.jpg" alt=""><span>CARTY</span>
+    </button>
+    <button class="avatar-btn" data-action="go-account" id="topAvatar" aria-label="Account">A</button>
+  </header>
+
+  <div class="views">
+    <section class="view" id="view-library"></section>
+    <section class="view" id="view-scan"></section>
+    <section class="view" id="view-account"></section>
+  </div>
+
+  <nav class="tabbar" aria-label="Main">
+    <span class="tab-blob"></span>
+    <button class="tab" data-tab="library"><svg><use href="#i-book"/></svg><span>Library</span></button>
+    <button class="tab tab-scan" data-tab="scan" aria-label="Scan a card"><span class="scan-orb"><svg><use href="#i-scan"/></svg></span></button>
+    <button class="tab" data-tab="account"><svg><use href="#i-user"/></svg><span>Account</span></button>
+  </nav>
+</main>
+
+<div id="sheet-root"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="importFile" accept="application/json" hidden>
+
+<script src="db.js"></script>
+<script src="stadium.js"></script>
+<script src="scanner.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

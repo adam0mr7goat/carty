@@ -28,11 +28,21 @@ Open the link above on your phone. On iPhone, tap Share and then Add to Home Scr
 
 ## Your data
 
-There's no server. Your account and cards are saved in your phone's browser and never get uploaded anywhere. Everyone who opens the link gets their own separate collection. If you switch phones, use the backup option on the Account page to move your cards.
+Accounts and collections are stored in Supabase and are available after signing in on another device. Each account can access only its own data. Card images are stored with their card records. The Account page can export and restore a JSON backup; keep a separate copy of important collections.
+
+## Supabase setup
+
+1. In the Supabase project, open **SQL Editor**, create a new query, paste `supabase-schema.sql`, and run it once.
+2. In **Authentication → URL Configuration**, set the Site URL and add this Redirect URL: `https://adam0mr7goat.github.io/carty/`.
+3. Publish all files from this project to the GitHub Pages repository. Keep `db.js`, `stadium.js`, `scanner.js`, and `manifest.json` alongside `index.html`.
+4. Open the live site, create an account, and confirm the email if prompted. Other users create their own accounts.
+5. Sign in to your account and use **Account → Restore a backup** to import your previous Carty backup.
+
+The Supabase browser key in `db.js` is the publishable key. Never put a Supabase secret or service-role key in this static site.
 
 ## Built with
 
-Plain HTML, CSS and JavaScript. OpenCV.js for finding the card edges, IndexedDB for storage, hosted on GitHub Pages.
+Plain HTML, CSS and JavaScript. OpenCV.js for finding card edges, Supabase Auth and Postgres for account and collection sync, hosted on GitHub Pages.
 
 ---
 

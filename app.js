@@ -8,7 +8,6 @@ const icon = (id, cls = '') => `<svg class="${cls}"><use href="#${id}"/></svg>`;
 const ball = (cls = '') => `<svg class="${cls}" viewBox="0 0 32 32"><use href="#logo"/></svg>`;
 const fmtDate = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
-const SESSION_KEY = 'carty.session';
 const SLOTS = 9;
 const RARITIES = [
   { id: 'base', label: 'Normal', color: '#cfd8d3' },
@@ -32,25 +31,6 @@ const S = {
   scanTarget: null,
   scan: { mode: 'camera', auto: true },
 };
-
-/* ---------------- storage helpers ---------------- */
-const store = {
-  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
-  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
-  del(k) { try { localStorage.removeItem(k); } catch {} },
-};
-
-async function hashPassword(email, password) {
-  const enc = new TextEncoder();
-  if (window.crypto?.subtle) {
-    const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
-    const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: enc.encode('carty:' + email), iterations: 120000, hash: 'SHA-256' }, key, 256);
-    return [...new Uint8Array(bits)].map(b => b.toString(16).padStart(2, '0')).join('');
-  }
-  let h = 2166136261; // fallback for insecure contexts
-  for (const ch of email + ':' + password) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
-  return 'fnv' + (h >>> 0).toString(16);
-}
 
 const binder = id => S.binders.find(b => b.id === (id ?? S.binderId));
 const cardInBinder = (c, id) => (c.binderIds || [c.binderId]).includes(id);
@@ -135,21 +115,36 @@ function countUp(root) {
 async function boot() {
   const minSplash = wait(4300);
   setTimeout(() => Stadium.burst(46), 2050);
-  const email = store.get(SESSION_KEY);
-  if (email) {
-    try { const u = await DB.get('users', email); if (u) await loadUser(u); } catch (e) { console.error(e); }
-  }
+  let bootError = '';
+  try {
+    const u = await CartyCloud.currentUser();
+    if (u) await loadUser(u);
+  } catch (e) { console.error(e); bootError = 'Could not connect to your cloud collection. Check the Supabase setup and internet connection.'; }
   await minSplash;
   $('#splash').classList.add('out');
   setTimeout(() => $('#splash').remove(), 800);
   S.user ? showApp() : showAuth();
+  if (bootError) $('#authError').textContent = bootError;
 }
 
 async function loadUser(u) {
-  S.user = u;
-  S.binders = (await DB.byUser('binders', u.email)).sort((a, b) => a.createdAt - b.createdAt);
-  S.cards = await DB.byUser('cards', u.email);
-  store.set(SESSION_KEY, u.email);
+  S.user = { id: u.id, email: u.email, name: u.user_metadata?.name || u.email, createdAt: Date.parse(u.created_at) || Date.now() };
+  S.binders = (await DB.byUser('binders')).sort((a, b) => a.createdAt - b.createdAt);
+  S.cards = await DB.byUser('cards');
+  if (!S.binders.length && !S.cards.length) {
+    const legacy = await CartyCloud.readLegacyLocal(S.user.email);
+    if (legacy?.binders.length || legacy?.cards.length) {
+      for (const b of legacy.binders) await DB.put('binders', b);
+      for (const c of legacy.cards) await DB.put('cards', c);
+      S.binders = (await DB.byUser('binders')).sort((a, b) => a.createdAt - b.createdAt);
+      S.cards = await DB.byUser('cards');
+      S.migratedLegacy = legacy.cards.length;
+    }
+  }
+  if (!S.binders.length) {
+    const b = { id: uid(), userId: S.user.id, name: 'My Collection', cover: 'night', createdAt: Date.now() };
+    await saveBinder(b);
+  }
 }
 
 let authMode = 'signin';
@@ -183,24 +178,25 @@ $('#authForm').addEventListener('submit', async e => {
   if (password.length < 6) return fail('Password needs at least 6 characters.');
   const btn = $('#authSubmit'); btn.disabled = true;
   try {
-    const existing = await DB.get('users', email);
-    const hash = await hashPassword(email, password);
     if (authMode === 'signup') {
       if (!name) return fail('Tell us your name.');
-      if (existing) return fail('That email already has an account — sign in instead.');
-      const u = { email, name, hash, createdAt: Date.now() };
-      await DB.put('users', u);
-      await DB.put('binders', { id: uid(), userId: email, name: 'My Collection', cover: 'night', createdAt: Date.now() });
-      await loadUser(u);
+      const { data, error } = await CartyCloud.signUp(email, password, name);
+      if (error) throw error;
+      if (!data.session) {
+        err.textContent = 'Check your email to confirm your account, then sign in here.';
+        return;
+      }
+      await loadUser(data.user);
     } else {
-      if (!existing || existing.hash !== hash) return fail('Email or password is not right.');
-      await loadUser(existing);
+      const { data, error } = await CartyCloud.signIn(email, password);
+      if (error) return fail(error.message.includes('Invalid login credentials') ? 'Email or password is not right.' : error.message);
+      await loadUser(data.user);
     }
     f.reset();
     $('#auth').hidden = true;
     showApp(true);
   } catch (ex) {
-    console.error(ex); fail('Something went wrong. Try again.');
+    console.error(ex); fail(ex.message || 'Something went wrong. Try again.');
   } finally { btn.disabled = false; }
 });
 
@@ -210,7 +206,10 @@ function showApp(welcome) {
   $('#topAvatar').textContent = (S.user.name || S.user.email)[0].toUpperCase();
   S.tab = null;
   setTab('library');
-  if (welcome) toast(`Welcome, ${S.user.name.split(' ')[0]}!`);
+  if (S.migratedLegacy) {
+    const count = S.migratedLegacy; S.migratedLegacy = 0;
+    toast(`Imported ${count} card${count === 1 ? '' : 's'} from this device`);
+  } else if (welcome) toast(`Welcome, ${S.user.name.split(' ')[0]}!`);
 }
 
 /* ================= Tabs ================= */
@@ -320,7 +319,7 @@ actions['new-binder'] = () => {
   setTimeout(() => $('[name=bname]', body)?.focus(), 400);
   $('#mkBinder', body).addEventListener('click', async () => {
     const name = $('[name=bname]', body).value.trim() || 'New binder';
-    const b = { id: uid(), userId: S.user.email, name, cover: $('.cover-swatch.on', body).dataset.cover, createdAt: Date.now() };
+    const b = { id: uid(), userId: S.user.id, name, cover: $('.cover-swatch.on', body).dataset.cover, createdAt: Date.now() };
     await saveBinder(b);
     closeSheet();
     toast(`“${name}” created`);
@@ -975,7 +974,7 @@ function renderDetails(v) {
     if (!d.binderIds.length) { $('#scanErr').textContent = 'Choose at least one collection.'; return; }
     const binderSlots = {};
     for (const id of d.binderIds) binderSlots[id] = t && t.binderId === id && !cardsIn(id).some(c => slotInBinder(c, id) === t.slot) ? t.slot : firstEmptySlot(id);
-    const card = { id: uid(), userId: S.user.email, ...d, binderId: d.binderIds[0], binderSlots, slot: binderSlots[d.binderIds[0]], image: S.scan.result, landscape: !!S.scan.landscape, createdAt: Date.now() };
+    const card = { id: uid(), userId: S.user.id, ...d, binderId: d.binderIds[0], binderSlots, slot: binderSlots[d.binderIds[0]], image: S.scan.result, landscape: !!S.scan.landscape, createdAt: Date.now() };
     await saveCard(card);
     flyToLibrary($('#resultImg'), card.image);
     S.scanTarget = null;
@@ -1046,9 +1045,10 @@ function renderAccount() {
 }
 
 actions['logout'] = async () => {
-  const ok = await confirmSheet({ title: 'Log out?', text: 'Your cards stay saved on this device. Sign in again any time.', ok: 'Log out' });
+  const ok = await confirmSheet({ title: 'Log out?', text: 'Your collection is saved to your account. Sign in again from any device.', ok: 'Log out' });
   if (!ok) return;
-  store.del(SESSION_KEY);
+  const { error } = await CartyCloud.signOut();
+  if (error) { toast('Could not log out. Try again.'); return; }
   Object.assign(S, { user: null, binders: [], cards: [], binderId: null, search: '', scanTarget: null });
   resetScan();
   authMode = 'signin';
@@ -1074,8 +1074,8 @@ $('#importFile').addEventListener('change', async e => {
     if (data.app !== 'carty' || !Array.isArray(data.cards) || !Array.isArray(data.binders)) throw new Error('bad file');
     const ok = await confirmSheet({ title: 'Restore backup?', text: `Adds ${data.binders.length} binders and ${data.cards.length} cards to your account. Cards with the same ID are replaced.`, ok: 'Restore' });
     if (!ok) return;
-    for (const b of data.binders) await saveBinder({ ...b, userId: S.user.email });
-    for (const c of data.cards) await saveCard({ ...c, userId: S.user.email });
+    for (const b of data.binders) await saveBinder({ ...b, userId: S.user.id });
+    for (const c of data.cards) await saveCard({ ...c, userId: S.user.id });
     rerenderCurrent(); toast('Backup restored');
   } catch { toast('That file is not a Carty backup'); }
 });

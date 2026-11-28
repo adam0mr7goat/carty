@@ -106,7 +106,7 @@ const Stadium = (() => {
 
   function buildLed() {
     const h = Math.ceil(boardH);
-    const text = '  CARTY   ✦   MADE BY ADÃO   ✦   THE FOOTBALL CARD COLLECTION   ✦ ';
+    const text = '  CARTY   ✦   MADE BY ADAM   ✦   THE FOOTBALL CARD COLLECTION   ✦ ';
     const font = `800 ${Math.round(h * 0.62)}px Archivo, Inter Tight, system-ui, sans-serif`;
     const m = document.createElement('canvas').getContext('2d');
     m.font = font;

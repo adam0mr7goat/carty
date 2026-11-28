@@ -1003,6 +1003,7 @@ function flyToLibrary(fromEl, src) {
 }
 
 /* ================= Account ================= */
+let friendsRenderId = 0;
 function renderAccount() {
   const v = $('#view-account');
   const u = S.user;
@@ -1034,15 +1035,80 @@ function renderAccount() {
       ${first ? `<p class="muted" style="font-size:13px;margin-top:12px">First card: <b style="color:#fff">${esc(first.name)}</b> on ${fmtDate(first.createdAt)}</p>` : ''}</div>` : ''}
     ${topTeams.length ? `<div class="panel"><h3 class="section-title">Top teams</h3><div class="bars">${topTeams.map(([t, n]) => `
       <div class="bar-row"><span>${esc(t)}</span><b>${n}</b><div class="track"><div class="fill" style="width:${(n / topTeams[0][1] * 100).toFixed(1)}%"></div></div></div>`).join('')}</div></div>` : ''}
+    <div class="panel friends-panel">
+      <h3 class="section-title">Friends</h3>
+      <p class="muted friends-intro">Connect by email. You’ll only see each other’s card totals after the request is accepted.</p>
+      <form id="friendAddForm" class="friend-add">
+        <div class="field"><input type="email" name="friendEmail" placeholder=" " autocomplete="email" required><label>Friend’s account email</label></div>
+        <button class="btn primary wide" type="submit">Send request</button>
+      </form>
+      <div id="friendList" class="friend-list"><p class="muted">Loading friends…</p></div>
+    </div>
     <div class="list-btns">
       <button class="btn ghost wide" data-action="export">${icon('i-down')} Back up my collection</button>
       <button class="btn ghost wide" data-action="import">${icon('i-up')} Restore a backup</button>
       <button class="btn danger wide" data-action="logout">${icon('i-out')} Log out</button>
     </div>
-    <p class="footer-sig">Made by <b>Adão</b></p>
+    <p class="footer-sig">MADE BY <b>ADAM</b></p>
   </div>`;
   countUp(v);
+  loadFriends(v, ++friendsRenderId);
 }
+
+async function loadFriends(view, renderId) {
+  const list = $('#friendList', view);
+  if (!list) return;
+  try {
+    const [friends, requests] = await Promise.all([CartyCloud.friendCounts(), CartyCloud.friendRequests()]);
+    if (renderId !== friendsRenderId || !list.isConnected) return;
+    const incoming = requests.filter(r => r.direction === 'incoming');
+    const outgoing = requests.filter(r => r.direction === 'outgoing');
+    list.innerHTML = `${friends.length ? `<h4>Connected</h4>${friends.map(f => `
+      <div class="friend-row"><div class="friend-initial">${esc((f.display_name || '?')[0].toUpperCase())}</div><div class="friend-details"><b>${esc(f.display_name)}</b><span>${Number(f.card_count)} cards</span></div><button class="friend-remove" data-action="friend-remove" data-id="${esc(f.friend_id)}" aria-label="Remove ${esc(f.display_name)}">Remove</button></div>`).join('')}` : ''}
+      ${incoming.length ? `<h4>Requests for you</h4>${incoming.map(r => `
+      <div class="friend-row"><div class="friend-initial">${esc((r.display_name || '?')[0].toUpperCase())}</div><div class="friend-details"><b>${esc(r.display_name)}</b><span>Wants to connect</span></div><button class="btn primary friend-small" data-action="friend-accept" data-id="${esc(r.id)}">Accept</button><button class="friend-remove" data-action="friend-decline" data-id="${esc(r.id)}">Decline</button></div>`).join('')}` : ''}
+      ${outgoing.length ? `<h4>Waiting for acceptance</h4>${outgoing.map(r => `
+      <div class="friend-row"><div class="friend-initial">${esc((r.display_name || '?')[0].toUpperCase())}</div><div class="friend-details"><b>${esc(r.display_name)}</b><span>Request sent</span></div><button class="friend-remove" data-action="friend-decline" data-id="${esc(r.id)}">Cancel</button></div>`).join('')}` : ''}
+      ${!friends.length && !incoming.length && !outgoing.length ? '<p class="muted">No friends connected yet.</p>' : ''}`;
+  } catch {
+    if (renderId === friendsRenderId && list.isConnected) list.innerHTML = '<p class="muted">Could not load friends. Check the friend setup in Supabase and try again.</p>';
+  }
+}
+
+$('#view-account').addEventListener('submit', async e => {
+  if (e.target.id !== 'friendAddForm') return;
+  e.preventDefault();
+  const input = $('input[name="friendEmail"]', e.target);
+  const button = $('button[type="submit"]', e.target);
+  const email = input.value.trim();
+  if (!email) return;
+  button.disabled = true;
+  try {
+    const result = await CartyCloud.requestFriend(email);
+    toast(result === 'connected' ? 'You’re now connected' : result === 'already_connected' ? 'You’re already connected' : result === 'request_exists' ? 'A request is already waiting' : 'Friend request sent');
+    input.value = '';
+    renderAccount();
+  } catch (error) { toast(error.message || 'Could not send request'); }
+  finally { button.disabled = false; }
+});
+
+actions['friend-accept'] = async el => {
+  try {
+    if (!await CartyCloud.acceptFriend(el.dataset.id)) throw new Error('That request is no longer available.');
+    toast('Friend connected'); renderAccount();
+  } catch (error) { toast(error.message || 'Could not accept request'); }
+};
+actions['friend-decline'] = async el => {
+  try { await CartyCloud.cancelFriendRequest(el.dataset.id); toast('Request removed'); renderAccount(); }
+  catch (error) { toast(error.message || 'Could not remove request'); }
+};
+actions['friend-remove'] = async el => {
+  const row = el.closest('.friend-row');
+  const name = $('.friend-details b', row)?.textContent || 'this friend';
+  if (!await confirmSheet({ title: 'Remove friend?', text: `Remove ${name}? They won’t be able to see your card count anymore.`, ok: 'Remove', danger: true })) return;
+  try { await CartyCloud.removeFriend(el.dataset.id); toast('Friend removed'); renderAccount(); }
+  catch (error) { toast(error.message || 'Could not remove friend'); }
+};
 
 actions['logout'] = async () => {
   const ok = await confirmSheet({ title: 'Log out?', text: 'Your collection is saved to your account. Sign in again from any device.', ok: 'Log out' });

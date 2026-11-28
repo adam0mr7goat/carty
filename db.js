@@ -70,6 +70,35 @@ const CartyCloud = (() => {
       password,
       options: { data: { name }, emailRedirectTo: `${location.origin}${location.pathname}` },
     }),
+    async friendRequests() {
+      const { data, error } = await client.rpc('carty_friend_requests_for_me');
+      if (error) throw error;
+      return data || [];
+    },
+    async friendCounts() {
+      const { data, error } = await client.rpc('carty_friend_counts');
+      if (error) throw error;
+      return data || [];
+    },
+    async requestFriend(email) {
+      const { data, error } = await client.rpc('carty_request_friend', { p_email: email });
+      if (error) throw error;
+      return data;
+    },
+    async acceptFriend(id) {
+      const { data, error } = await client.rpc('carty_accept_friend_request', { p_request_id: id });
+      if (error) throw error;
+      return data;
+    },
+    async cancelFriendRequest(id) {
+      const { error } = await client.from('carty_friend_requests').delete().eq('id', id);
+      if (error) throw error;
+    },
+    async removeFriend(id) {
+      const { data, error } = await client.rpc('carty_remove_friend', { p_friend_id: id });
+      if (error) throw error;
+      return data;
+    },
     signOut: () => client.auth.signOut(),
   };
 })();
